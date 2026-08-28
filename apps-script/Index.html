@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>PayLater Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #f3f4f6; -webkit-tap-highlight-color: transparent; }
+    .hide-scroll::-webkit-scrollbar { display: none; }
+    .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+    .swal2-title, .swal2-html-container, .swal2-confirm, .swal2-cancel { font-family: 'Prompt', sans-serif !important; }
+
+    #slipModal { display: none; z-index: 9999; }
+    #slipModal.show { display: flex; }
+
+    /* Bottom Nav SafeArea padding for modern phones */
+    .pb-safe { padding-bottom: env(safe-area-inset-bottom, 20px); }
+
+    /* Glassmorphism */
+    .glass { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(12px); border-top: 1px solid rgba(255, 255, 255, 0.3); }
+
+    /* Progress bars */
+    .progress-track { background: rgba(0,0,0,0.06); }
+    .progress-fill { transition: width .6s cubic-bezier(.4,0,.2,1); }
+
+    /* Skeleton loading */
+    .skeleton { position: relative; overflow: hidden; background: #e5e7eb; }
+    .skeleton::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
+      animation: skeleton-sweep 1.3s ease-in-out infinite;
+    }
+    @keyframes skeleton-sweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+
+    /* Payment slip thumbnails */
+    .slip-thumb { width: 52px; height: 52px; object-fit: cover; border-radius: 12px; cursor: pointer; background: #f3f4f6; flex-shrink: 0; transition: transform .15s ease; }
+    .slip-thumb:active { transform: scale(0.93); }
+
+    /* Fade-in for view switches */
+    .view-fade { animation: view-fade .25s ease; }
+    @keyframes view-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 10px; }
+  </style>
+</head>
+<body class="text-gray-800">
+
+  <!-- Main Container -->
+  <div class="w-full max-w-md mx-auto bg-gray-50 min-h-[100dvh] relative shadow-2xl flex flex-col hide-scroll overflow-y-auto overflow-x-hidden">
+
+    <!-- LOGIN PAGE -->
+    <div id="page-login" class="relative overflow-hidden flex flex-col justify-center items-center p-8 min-h-[100dvh] transition-all bg-gradient-to-b from-white to-gray-50">
+      <div class="absolute inset-0 overflow-hidden -z-10 pointer-events-none">
+        <div class="absolute -top-24 -right-16 w-72 h-72 rounded-full app-theme-bg opacity-[0.08] blur-3xl"></div>
+        <div class="absolute -bottom-24 -left-16 w-72 h-72 rounded-full app-theme-bg opacity-[0.08] blur-3xl"></div>
+      </div>
+      <div class="w-full max-w-sm">
+        <div class="text-center mb-10">
+          <div class="w-24 h-24 rounded-3xl mx-auto mb-6 flex items-center justify-center shadow-xl ring-8 ring-black/5 app-theme-bg">
+            <i class="ph ph-wallet text-5xl text-white"></i>
+          </div>
+          <h2 class="text-3xl font-bold text-gray-800 tracking-tight">เข้าสู่ระบบ</h2>
+          <p class="text-gray-500 text-sm mt-2">Shopee PayLater Tracker</p>
+        </div>
+        <div class="space-y-5">
+          <div class="relative">
+            <i class="ph ph-user absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl"></i>
+            <input type="text" id="login-user" placeholder="Username" onkeydown="if(event.key==='Enter') handleLogin()" class="w-full pl-12 pr-4 py-4 bg-gray-50 border border-gray-200 rounded-2xl outline-none focus:ring-2 focus:ring-blue-400 focus:bg-white transition text-base">
+          </div>
+          <div class="relative">
+            <i class="ph ph-lock-key absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl"></i>
+            <input type="password" id="login-pass" placeholder="Password" onkeydown="if(event.key==='Enter') handleLogin()" class="w-full pl-12 pr-4 py-4 bg-gray-50 border border-gray-200 rounded-2xl outline-none focus:ring-2 focus:ring-blue-400 focus:bg-white transition text-base">
+          </div>
+          <button onclick="handleLogin()" id="btnLogin" class="w-full py-4 mt-4 text-white rounded-2xl font-bold shadow-lg shadow-blue-500/30 transition app-theme-bg text-lg active:scale-95">เข้าสู่ระบบ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- USER APP -->
+    <div id="page-user" class="hidden flex-col flex-1 pb-24">
+      <!-- Header -->
+      <div class="app-theme-bg pt-10 pb-6 px-6 text-white rounded-b-[2rem] shadow-md relative z-20">
+        <div class="flex justify-between items-center">
+          <div>
+            <p class="opacity-80 text-sm">สวัสดี,</p>
+            <h2 id="display-name" class="text-2xl font-bold line-clamp-1 mt-0.5">...</h2>
+          </div>
+          <div class="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm border border-white/30">
+            <i class="ph ph-user-circle text-2xl"></i>
+          </div>
+        </div>
+
+        <!-- Product Switcher (Horizontal Pills) -->
+        <div class="mt-6 -mx-2 px-2 overflow-x-auto hide-scroll pb-2">
+          <div id="product-switcher" class="flex space-x-3 w-max">
+            <!-- Rendered via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Views -->
+      <div class="px-5 mt-6 space-y-6 flex-1">
+
+        <!-- HOME VIEW -->
+        <div id="uview-home" class="space-y-6 pb-6 view-fade">
+
+          <!-- Product Image Banner (Dynamic) -->
+          <div id="user-product-image-container" class="hidden w-full h-40 bg-white rounded-[1.5rem] shadow-sm border border-gray-100 overflow-hidden relative">
+            <img id="user-product-image" src="" class="w-full h-full object-cover">
+            <div class="absolute bottom-0 left-0 w-full h-1/2 bg-gradient-to-t from-black/50 to-transparent flex items-end p-4">
+              <p id="user-product-image-name" class="text-white font-bold text-lg drop-shadow-md">...</p>
+            </div>
+          </div>
+
+          <!-- Summary Card -->
+          <div class="bg-white rounded-[1.5rem] shadow-sm border border-gray-100 p-5 space-y-5">
+            <div class="flex justify-between items-center border-b border-gray-100 pb-4">
+              <div>
+                <p class="text-xs text-gray-500 font-medium">กำหนดชำระงวดนี้</p>
+                <div class="flex items-center gap-2 mt-1">
+                  <i class="ph-fill ph-calendar-blank text-blue-500 app-theme-text text-xl"></i>
+                  <p id="user-due-date" class="text-lg font-bold text-gray-800">วันที่ --</p>
+                </div>
+              </div>
+              <div class="text-right bg-blue-50 px-4 py-2 rounded-xl">
+                <p class="text-[10px] text-blue-600 font-bold uppercase mb-0.5">เหลือเวลา</p>
+                <p id="user-days-left" class="text-xl font-black text-blue-600 app-theme-text">-- วัน</p>
+              </div>
+            </div>
+
+            <div class="flex justify-between items-center">
+              <div>
+                <p class="text-xs text-gray-500 font-medium mb-1">ยอดที่ต้องชำระ (งวดนี้)</p>
+                <p id="user-installment" class="text-3xl font-black text-gray-800 tracking-tight">0 <span class="text-lg text-gray-400 font-medium">฿</span></p>
+              </div>
+              <div class="text-right">
+                <p class="text-xs text-gray-500 font-medium mb-1">งวดที่</p>
+                <p class="text-lg font-bold text-gray-800"><span id="user-period-paid" class="text-green-500 text-2xl">0</span> / <span id="user-period-total">0</span></p>
+              </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div>
+              <div class="flex justify-between items-center mb-1.5">
+                <p class="text-[11px] font-medium text-gray-500">ความคืบหน้าการผ่อนชำระ</p>
+                <p id="user-progress-pct" class="text-[11px] font-bold app-theme-text">0%</p>
+              </div>
+              <div class="w-full h-2.5 progress-track rounded-full overflow-hidden">
+                <div id="user-progress-bar" class="h-full app-theme-bg progress-fill rounded-full" style="width:0%"></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-3 border-t border-gray-100">
+              <div class="bg-gray-50 rounded-xl p-3">
+                <p class="text-[11px] text-gray-500 font-medium">ยอดรวมทั้งหมด</p>
+                <p id="user-total" class="font-bold text-gray-700 mt-0.5">0 ฿</p>
+              </div>
+              <div class="bg-red-50/50 rounded-xl p-3 border border-red-100">
+                <p class="text-[11px] text-red-500 font-medium">ยอดคงเหลือ</p>
+                <p id="user-balance" class="font-bold text-red-600 mt-0.5">0 ฿</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Payment Form -->
+          <form id="paymentForm" onsubmit="event.preventDefault(); submitData();" class="bg-white p-6 rounded-[1.5rem] shadow-sm border border-gray-100 space-y-4 relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-1.5 h-full app-theme-bg"></div>
+            <h3 class="font-bold text-gray-800 text-lg flex items-center gap-2">
+              <i class="ph-fill ph-receipt text-xl app-theme-text"></i> แจ้งชำระเงิน
+            </h3>
+            <p class="text-xs text-gray-500 -mt-2">กำลังแจ้งชำระสำหรับ: <span id="form-product-name-lbl" class="font-bold text-gray-700">...</span></p>
+
+            <input type="hidden" name="userName" id="hidden-name">
+            <input type="hidden" name="productId" id="hidden-product-id">
+            <input type="hidden" name="productName" id="hidden-product-name">
+
+            <div class="space-y-1.5">
+              <label class="text-sm font-medium text-gray-600 ml-1 block">จำนวนเงิน (บาท)</label>
+              <div class="relative">
+                <i class="ph ph-currency-btc absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl"></i>
+                <input type="number" name="amount" id="form-amount" required class="w-full pl-12 pr-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl outline-none text-base focus:border-blue-400 focus:bg-white transition font-bold text-gray-800">
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-sm font-medium text-gray-600 ml-1 block">แนบสลิป</label>
+              <input type="file" name="slipFile" accept="image/*" required class="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none text-sm focus:border-blue-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 transition">
+            </div>
+
+            <!-- QR Section (Dynamic) -->
+            <div id="user-qr-section" class="pt-4 border-t border-gray-100 mt-2 hidden text-center">
+              <p class="text-xs text-gray-500 mb-3">บันทึก QR Code เพื่อสแกนจ่าย</p>
+              <img id="display-qr-code" src="" class="max-w-[180px] mx-auto rounded-xl shadow-sm border p-2 bg-white">
+              <p class="text-sm font-bold text-gray-700 mt-3 tracking-wider" id="qr-promptpay-text">...</p>
+            </div>
+
+            <button type="submit" id="submitBtn" class="w-full py-4 mt-2 text-white rounded-xl font-bold shadow-md app-theme-bg text-base hover:opacity-90 active:scale-95 transition-all flex items-center justify-center gap-2">
+              <i class="ph ph-paper-plane-right text-lg"></i> ส่งสลิปยืนยัน
+            </button>
+          </form>
+        </div>
+
+        <!-- HISTORY VIEW -->
+        <div id="uview-history" class="hidden space-y-4 pb-6">
+           <div class="bg-white p-5 rounded-[1.5rem] shadow-sm border border-gray-100 min-h-[400px]">
+             <div class="flex justify-between items-center mb-4">
+               <h3 class="font-bold text-gray-800 text-lg flex items-center gap-2">
+                 <i class="ph-fill ph-clock-counter-clockwise text-xl app-theme-text"></i> ประวัติการชำระ
+               </h3>
+               <button onclick="refreshUserHistory()" class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200 active:scale-95 transition">
+                 <i class="ph ph-arrows-clockwise text-lg"></i>
+               </button>
+             </div>
+
+             <!-- Scope Toggle: this product vs all products -->
+             <div class="flex bg-gray-100 rounded-xl p-1 mb-4">
+               <button onclick="setHistoryScope('current')" id="hscope-current" class="flex-1 py-2 rounded-lg text-xs font-bold transition-all">สินค้านี้</button>
+               <button onclick="setHistoryScope('all')" id="hscope-all" class="flex-1 py-2 rounded-lg text-xs font-bold transition-all">สินค้าทั้งหมด</button>
+             </div>
+
+             <!-- Summary Stats -->
+             <div class="grid grid-cols-3 gap-2 mb-4">
+               <div class="bg-gray-50 rounded-xl p-3 text-center">
+                 <p id="hstat-paid-count" class="text-lg font-black text-gray-800">0</p>
+                 <p class="text-[10px] text-gray-500 mt-0.5 leading-tight">งวดที่จ่ายแล้ว</p>
+               </div>
+               <div class="bg-green-50 rounded-xl p-3 text-center border border-green-100">
+                 <p id="hstat-paid-amount" class="text-lg font-black text-green-600">0</p>
+                 <p class="text-[10px] text-green-600 mt-0.5 leading-tight">ยอดยืนยันแล้ว (฿)</p>
+               </div>
+               <div class="bg-yellow-50 rounded-xl p-3 text-center border border-yellow-100">
+                 <p id="hstat-pending-amount" class="text-lg font-black text-yellow-600">0</p>
+                 <p class="text-[10px] text-yellow-600 mt-0.5 leading-tight">รอยืนยัน (฿)</p>
+               </div>
+             </div>
+
+             <!-- Filter Chips -->
+             <div class="flex gap-2 mb-4 overflow-x-auto hide-scroll">
+                <button onclick="setHistoryFilter('all')" id="hflt-all" class="shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-all">ทั้งหมด</button>
+                <button onclick="setHistoryFilter('pending')" id="hflt-pending" class="shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-all">รอยืนยัน</button>
+                <button onclick="setHistoryFilter('confirmed')" id="hflt-confirmed" class="shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-all">ยืนยันแล้ว</button>
+                <button onclick="setHistoryFilter('unpaid')" id="hflt-unpaid" class="shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-all">ยังไม่ชำระ</button>
+             </div>
+
+             <p class="text-xs text-gray-500 mb-4 pb-3 border-b border-gray-100">รายการของ: <span id="history-product-name-lbl" class="font-bold text-gray-700">...</span></p>
+             <div id="user-personal-history"></div>
+           </div>
+        </div>
+
+        <!-- SETTINGS VIEW -->
+        <div id="uview-settings" class="hidden space-y-4 pb-6">
+           <div class="bg-white p-6 rounded-[1.5rem] shadow-sm border border-gray-100 space-y-6">
+             <h3 class="font-bold text-gray-800 text-lg flex items-center gap-2 border-b border-gray-100 pb-4">
+                 <i class="ph-fill ph-gear text-xl text-gray-500"></i> ตั้งค่าบัญชี
+             </h3>
+             <div class="space-y-4">
+                <div>
+                  <label class="text-xs font-medium text-gray-500 block mb-1">ชื่อที่แสดง</label>
+                  <input type="text" id="my-name" class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-blue-400 font-medium text-gray-800">
+                </div>
+                <div>
+                  <label class="text-xs font-medium text-gray-500 block mb-1">รหัสผ่าน (ใช้เข้าสู่ระบบ)</label>
+                  <input type="text" id="my-pass" class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-blue-400 font-medium text-gray-800">
+                </div>
+                <button onclick="saveMyProfile()" class="w-full py-3.5 text-white rounded-xl font-bold shadow-sm app-theme-bg hover:opacity-90 active:scale-95 transition flex justify-center items-center gap-2">
+                  <i class="ph ph-floppy-disk text-lg"></i> บันทึกข้อมูล
+                </button>
+             </div>
+
+             <div class="pt-6 border-t border-gray-100 mt-6">
+               <button type="button" onclick="confirmLogout()" class="w-full text-red-500 font-bold text-base py-3.5 border border-red-200 bg-red-50 hover:bg-red-100 rounded-xl transition flex justify-center items-center gap-2">
+                 <i class="ph ph-sign-out text-lg"></i> ออกจากระบบ
+               </button>
+             </div>
+           </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom Navigation -->
+      <div class="fixed bottom-0 left-1/2 transform -translate-x-1/2 w-full max-w-md glass pb-safe rounded-t-3xl shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-50">
+        <div class="flex justify-around items-center px-2 pt-2 pb-1">
+          <button onclick="switchUserTab('home')" id="utab-home" class="flex flex-col items-center p-2 text-gray-400 w-16 transition-colors group">
+            <div class="p-1.5 rounded-full transition-all group-[.active]:bg-blue-50 group-[.active]:text-blue-600 app-theme-text-active">
+              <i class="ph-fill ph-house text-2xl"></i>
+            </div>
+            <span class="text-[10px] font-medium mt-1 group-[.active]:text-gray-800 group-[.active]:font-bold">หน้าหลัก</span>
+          </button>
+
+          <button onclick="switchUserTab('history')" id="utab-history" class="flex flex-col items-center p-2 text-gray-400 w-16 transition-colors group">
+            <div class="p-1.5 rounded-full transition-all group-[.active]:bg-blue-50 group-[.active]:text-blue-600 app-theme-text-active">
+              <i class="ph-fill ph-list-bullets text-2xl"></i>
+            </div>
+            <span class="text-[10px] font-medium mt-1 group-[.active]:text-gray-800 group-[.active]:font-bold">ประวัติ</span>
+          </button>
+
+          <button onclick="switchUserTab('settings')" id="utab-settings" class="flex flex-col items-center p-2 text-gray-400 w-16 transition-colors group">
+            <div class="p-1.5 rounded-full transition-all group-[.active]:bg-blue-50 group-[.active]:text-blue-600 app-theme-text-active">
+              <i class="ph-fill ph-user text-2xl"></i>
+            </div>
+            <span class="text-[10px] font-medium mt-1 group-[.active]:text-gray-800 group-[.active]:font-bold">ฉัน</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMIN APP -->
+    <div id="page-admin" class="hidden flex-col flex-1 bg-gray-50 min-h-screen">
+      <div class="app-theme-bg p-6 text-white shadow-md relative z-20">
+        <div class="flex justify-between items-center max-w-4xl mx-auto w-full">
+          <div>
+            <h2 class="text-2xl font-bold tracking-tight">Admin Panel</h2>
+            <p class="text-sm opacity-80">Shopee PayLater Tracker</p>
+          </div>
+          <button onclick="confirmLogout()" class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30 transition">
+             <i class="ph ph-sign-out text-xl"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="max-w-4xl mx-auto w-full p-6">
+        <div class="flex space-x-2 mb-6 bg-gray-200/70 p-1.5 rounded-xl border border-gray-200">
+          <button onclick="switchAdminTab('users')" id="tab-users" class="flex-1 py-2.5 bg-white text-gray-800 rounded-lg font-bold shadow-sm text-sm transition">บัญชีลูกค้า</button>
+          <button onclick="switchAdminTab('history')" id="tab-history" class="flex-1 py-2.5 text-gray-500 rounded-lg font-medium text-sm transition hover:bg-gray-200/50">อนุมัติยอด</button>
+          <button onclick="switchAdminTab('settings')" id="tab-settings" class="flex-1 py-2.5 text-gray-500 rounded-lg font-medium text-sm transition hover:bg-gray-200/50">ตั้งค่าแอป</button>
+        </div>
+
+        <!-- Admin: USERS -->
+        <div id="view-users" class="space-y-6 pb-10">
+
+          <div class="flex justify-between items-center">
+            <h3 class="font-bold text-gray-800 text-lg">รายชื่อลูกค้าทั้งหมด</h3>
+            <button onclick="showAdminUserForm()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm app-theme-bg hover:opacity-90 flex items-center gap-1">
+              <i class="ph ph-plus-circle text-lg"></i> ลูกค้าใหม่
+            </button>
+          </div>
+
+          <div id="user-list-container" class="space-y-4"></div>
+
+          <!-- User Form Modal -->
+          <div id="adminUserModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4 z-[9999] opacity-0 transition-opacity">
+            <div class="bg-white w-full max-w-md rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] transform scale-95 transition-transform duration-200" id="adminUserModalContent">
+              <div class="p-5 border-b border-gray-100 flex justify-between items-center app-theme-bg text-white">
+                <h3 class="font-bold text-lg" id="user-form-title">เพิ่มลูกค้า/สินค้าใหม่</h3>
+                <button onclick="closeAdminUserForm()" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+              </div>
+              <div class="p-6 overflow-y-auto hide-scroll flex-1">
+                <form id="adminUserForm" onsubmit="event.preventDefault(); submitAdminUser();" class="space-y-5">
+                  <input type="hidden" name="rowId" id="u-rowId">
+                  <input type="hidden" name="oldProductImage" id="u-oldImage">
+
+                  <div class="bg-gray-50 p-4 rounded-xl space-y-4 border border-gray-100">
+                    <p class="text-xs font-bold text-gray-500 uppercase">ข้อมูลผู้ใช้ (ล็อกอิน)</p>
+                    <div class="grid grid-cols-2 gap-3">
+                      <input type="text" id="u-name" name="name" placeholder="ชื่อ-สกุล" required class="col-span-2 w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+                      <input type="text" id="u-user" name="username" placeholder="Username" required class="w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+                      <input type="text" id="u-pass" name="password" placeholder="Password" required class="w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+                    </div>
+                  </div>
+
+                  <div class="bg-blue-50/50 p-4 rounded-xl space-y-4 border border-blue-100">
+                    <p class="text-xs font-bold text-blue-600 uppercase">ข้อมูลสินค้า & การผ่อน</p>
+                    <input type="text" id="u-productName" name="productName" placeholder="ชื่อสินค้า (เช่น iPhone 15)" required class="w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+
+                    <div class="space-y-1 mt-3">
+                      <label class="text-[10px] text-gray-500 font-medium flex justify-between">
+                        <span>รูปภาพสินค้า (อัปโหลด)</span>
+                        <a id="u-viewOldImage" href="#" target="_blank" class="hidden text-blue-500 hover:underline">ดูรูปเดิม</a>
+                      </label>
+                      <input type="file" name="productImageFile" accept="image/*" class="w-full p-2 bg-white border border-gray-200 rounded-lg text-xs outline-none focus:border-blue-400 file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 transition">
+                      <p class="text-[10px] text-gray-400 mt-1">ไม่ต้องเลือกไฟล์หากต้องการใช้รูปเดิม หรือไม่ใส่รูป</p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 mt-3">
+                      <div class="space-y-1">
+                        <label class="text-[10px] text-gray-500 font-medium">ยอดรวมทั้งหมด (฿)</label>
+                        <input type="number" id="u-total" name="totalAmount" value="0" class="w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+                      </div>
+                      <div class="space-y-1">
+                        <label class="text-[10px] text-gray-500 font-medium">ยอดต่องวด (฿)</label>
+                        <input type="number" id="u-installment" name="installment" value="0" class="w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+                      </div>
+                      <div class="space-y-1">
+                        <label class="text-[10px] text-gray-500 font-medium">จำนวนงวดทั้งหมด</label>
+                        <input type="number" id="u-totalPeriods" name="totalPeriods" value="0" class="w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+                      </div>
+                      <div class="space-y-1">
+                        <label class="text-[10px] text-gray-500 font-medium">งวดที่จ่ายแล้ว</label>
+                        <input type="number" id="u-paidPeriods" name="paidPeriods" value="0" class="w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+                      </div>
+                      <div class="space-y-1">
+                        <label class="text-[10px] text-gray-500 font-medium">ค่าอื่นๆ (฿)</label>
+                        <input type="number" id="u-other" name="otherExp" value="0" class="w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+                      </div>
+                      <div class="space-y-1">
+                        <label class="text-[10px] text-gray-500 font-medium">วันครบกำหนด (ใส่เลข)</label>
+                        <input type="number" id="u-date" name="dueDate" placeholder="ตามระบบ" class="w-full p-3 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-400">
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="pt-2 flex gap-3">
+                    <button type="button" onclick="closeAdminUserForm()" class="flex-1 py-3.5 bg-gray-100 text-gray-600 rounded-xl font-bold text-sm transition hover:bg-gray-200">ยกเลิก</button>
+                    <button type="submit" id="btnSaveUser" class="flex-1 py-3.5 bg-blue-600 text-white rounded-xl font-bold text-sm shadow-md app-theme-bg transition hover:opacity-90">บันทึก</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Admin: HISTORY -->
+        <div id="view-history" class="hidden space-y-6 pb-10">
+          <div class="flex justify-between items-center border-b border-gray-200 pb-3">
+            <h3 class="font-bold text-gray-800 text-lg">รอยืนยัน & ประวัติ</h3>
+            <button onclick="loadDataSilently()" class="text-blue-500 text-sm font-bold flex items-center gap-1 bg-blue-50 px-3 py-1.5 rounded-lg app-theme-text transition active:scale-95">
+              <i class="ph ph-arrows-clockwise text-base"></i> รีเฟรช
+            </button>
+          </div>
+
+          <div class="flex gap-2 mb-4">
+            <button onclick="filterAdminLogs('pending')" id="flt-pending" class="px-4 py-1.5 rounded-full text-sm font-bold bg-blue-600 text-white shadow-sm transition app-theme-bg">รอยืนยัน</button>
+            <button onclick="filterAdminLogs('all')" id="flt-all" class="px-4 py-1.5 rounded-full text-sm font-bold bg-white text-gray-500 border border-gray-200 shadow-sm transition">ทั้งหมด</button>
+          </div>
+
+          <div id="admin-logs-container" class="space-y-3"></div>
+        </div>
+
+        <!-- Admin: SETTINGS -->
+        <div id="view-settings" class="hidden space-y-6 pb-10">
+          <div class="bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-gray-100 space-y-5">
+            <h3 class="font-bold text-gray-800 text-lg border-b border-gray-100 pb-3 mb-4">ตั้งค่าระบบส่วนกลาง</h3>
+            <div><label class="text-sm font-medium text-gray-600 block mb-1">Folder ID (เก็บสลิป/รูป ใน Drive)</label><input type="text" id="set-folder" class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl outline-none text-base focus:border-blue-400"></div>
+            <div class="grid grid-cols-2 gap-4">
+              <div><label class="text-sm font-medium text-gray-600 block mb-1">Theme Color (Hex)</label><input type="text" id="set-color" class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl outline-none text-base uppercase focus:border-blue-400"></div>
+              <div><label class="text-sm font-medium text-gray-600 block mb-1">วันตัดยอดรวม (วันที่)</label><input type="number" id="set-date" class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl outline-none text-base focus:border-blue-400"></div>
+            </div>
+            <hr class="my-4 border-gray-100">
+            <div><label class="text-sm font-medium text-gray-600 block mb-1">เบอร์พร้อมเพย์ (รับเงิน)</label><input type="text" id="set-promptpay" class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl outline-none text-base focus:border-blue-400 font-bold tracking-wider"></div>
+            <hr class="my-4 border-gray-100">
+            <div><label class="text-sm font-medium text-gray-600 block mb-1">Admin Username</label><input type="text" id="set-admin-user" class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl outline-none text-base focus:border-blue-400"></div>
+            <button onclick="saveAdminSettings()" id="btnSaveSettings" class="w-full py-4 bg-blue-600 text-white rounded-xl font-bold mt-2 shadow-md app-theme-bg text-base hover:opacity-90 transition active:scale-95">บันทึกการตั้งค่า</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Slip Viewer Modal -->
+  <div id="slipModal" class="fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 z-[99999] opacity-0 transition-opacity duration-200 pointer-events-none" style="display: flex;">
+    <div class="w-full max-w-md flex flex-col items-center transform scale-95 transition-transform duration-200" id="slipModalContent">
+      <div class="w-full flex justify-end mb-4">
+        <button onclick="closeSlipModal()" class="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center text-white hover:bg-white/30 backdrop-blur-sm transition">
+          <i class="ph ph-x text-xl"></i>
+        </button>
+      </div>
+      <img id="slipImage" src="" class="max-w-full max-h-[75vh] object-contain rounded-2xl shadow-2xl bg-gray-900">
+      <div class="mt-6 flex gap-4 w-full justify-center">
+        <a id="slipNewTabBtn" href="#" target="_blank" class="px-6 py-3 bg-white text-gray-800 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2 hover:bg-gray-100 transition">
+          <i class="ph ph-arrow-square-out text-lg"></i> เปิดไฟล์ต้นฉบับ
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let config = {};
+    let currentUserData = null;
+    let selectedProductIndex = 0;
+    let adminLogFilter = 'pending';
+    let historyScope = 'current';   // 'current' | 'all'
+    let historyFilter = 'all';      // 'all' | 'pending' | 'confirmed' | 'unpaid'
+
+    window.onload = () => { loadDataSilently(); };
+
+    function loadDataSilently(callback) {
+      google.script.run.withSuccessHandler(res => {
+        config = res;
+        applyTheme();
+
+        if(!document.getElementById('page-admin').classList.contains('hidden')) {
+          renderAdminUserList();
+          renderAdminLogs();
+        }
+
+        if(currentUserData && !document.getElementById('page-user').classList.contains('hidden')) {
+           const updatedUser = config.users[currentUserData.username];
+           if(updatedUser) {
+             currentUserData = updatedUser;
+             // clamp selected product index if one was deleted
+             if(selectedProductIndex >= currentUserData.products.length) selectedProductIndex = 0;
+             renderProductSwitcher();
+             renderUserDashboard();
+             if(!document.getElementById('uview-history').classList.contains('hidden')) {
+               renderUserPersonalHistory();
+             }
+           } else {
+             confirmLogout(true); // User was deleted
+           }
+        }
+        if(callback) callback();
+      }).getAppData();
+    }
+
+    function applyTheme() {
+      const color = config.appColor || '#10b981';
+      document.querySelectorAll('.app-theme-bg').forEach(el => { el.style.backgroundColor = color; });
+      document.querySelectorAll('.app-theme-text').forEach(el => { el.style.color = color; });
+
+      // Dynamic style tag for active tab state
+      const style = document.createElement('style');
+      style.innerHTML = `.app-theme-text-active.active { color: ${color}; background-color: ${color}20; }`;
+      document.head.appendChild(style);
+    }
+
+    // Modal Handlers
+    function openSlipModal(url) {
+      const m = document.getElementById('slipModal');
+      const mc = document.getElementById('slipModalContent');
+      document.getElementById('slipImage').src = url;
+      document.getElementById('slipNewTabBtn').href = url;
+      m.classList.remove('pointer-events-none');
+      requestAnimationFrame(() => {
+        m.classList.remove('opacity-0');
+        mc.classList.remove('scale-95');
+      });
+    }
+
+    function closeSlipModal() {
+      const m = document.getElementById('slipModal');
+      const mc = document.getElementById('slipModalContent');
+      m.classList.add('opacity-0');
+      mc.classList.add('scale-95');
+      setTimeout(() => {
+        m.classList.add('pointer-events-none');
+        document.getElementById('slipImage').src = "";
+      }, 200);
+    }
+
+    function calculateDaysLeft(dateInput) {
+      const match = String(dateInput).match(/\d+/);
+      if(!match) return "--";
+      const dueDay = parseInt(match[0]);
+      const now = new Date();
+      let today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      let target = new Date(now.getFullYear(), now.getMonth(), dueDay);
+      if (today > target) target = new Date(now.getFullYear(), now.getMonth() + 1, dueDay);
+      return Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+    }
+
+    function toNumber(str) {
+      const n = Number(String(str).replace(/'/g, ''));
+      return isNaN(n) ? 0 : n;
+    }
+
+    function showPage(pageId) {
+      ['page-login', 'page-user', 'page-admin'].forEach(p => {
+        document.getElementById(p).classList.add('hidden');
+        document.getElementById(p).classList.remove('flex');
+      });
+      document.getElementById(pageId).classList.remove('hidden');
+      document.getElementById(pageId).classList.add('flex');
+      window.scrollTo(0, 0);
+    }
+
+    function confirmLogout(force = false) {
+      if(force) {
+        doLogout(); return;
+      }
+      Swal.fire({
+        title: 'ออกจากระบบ?',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#9ca3af',
+        confirmButtonText: 'ออกจากระบบ',
+        cancelButtonText: 'ยกเลิก',
+        reverseButtons: true
+      }).then((res) => { if (res.isConfirmed) doLogout(); });
+    }
+
+    function doLogout() {
+      currentUserData = null;
+      document.getElementById('login-user').value = '';
+      document.getElementById('login-pass').value = '';
+      showPage('page-login');
+    }
+
+    function handleLogin() {
+      const user = document.getElementById('login-user').value.trim();
+      const pass = document.getElementById('login-pass').value.trim();
+      const btn = document.getElementById('btnLogin');
+
+      if(!user || !pass) return Swal.fire({icon:'warning', title:'เตือน', text:'กรุณากรอกข้อมูลให้ครบ'});
+
+      btn.innerHTML = '<i class="ph ph-spinner animate-spin text-xl"></i> กำลังตรวจสอบ...';
+
+      if(user === config.adminUser) {
+        setupAdminData();
+        showPage('page-admin');
+        switchAdminTab('users');
+        btn.innerText = "เข้าสู่ระบบ";
+      }
+      else if(config.users.hasOwnProperty(user) && config.users[user].password === pass) {
+        currentUserData = config.users[user];
+        selectedProductIndex = 0;
+
+        // set profile settings form
+        document.getElementById('my-name').value = currentUserData.name;
+        document.getElementById('my-pass').value = currentUserData.password;
+
+        renderProductSwitcher();
+        renderUserDashboard();
+        switchUserTab('home');
+        showPage('page-user');
+        btn.innerText = "เข้าสู่ระบบ";
+      } else {
+        Swal.fire({ icon: 'error', title: 'ผิดพลาด', text: 'Username/Password ไม่ถูกต้อง', confirmButtonColor: config.appColor || '#10b981' });
+        btn.innerText = "เข้าสู่ระบบ";
+      }
+    }
+
+    /* ==== USER DASHBOARD ==== */
+
+    function renderProductSwitcher() {
+      const container = document.getElementById('product-switcher');
+      if(!currentUserData.products || currentUserData.products.length === 0) {
+          container.innerHTML = '<div class="px-4 py-1.5 bg-white/20 rounded-full text-sm font-medium backdrop-blur-sm border border-white/20">ไม่มีข้อมูลสินค้า</div>';
+          return;
+      }
+
+      // If only 1 product, just show its name as a badge, no need to look clickable
+      if(currentUserData.products.length === 1) {
+          container.innerHTML = `<div class="px-4 py-1.5 bg-white/20 rounded-full text-sm font-bold backdrop-blur-sm border border-white/30 flex items-center gap-1.5 shadow-sm"><i class="ph-fill ph-package"></i> ${currentUserData.products[0].productName}</div>`;
+          return;
+      }
+
+      let html = '';
+      currentUserData.products.forEach((p, idx) => {
+         const isActive = idx === selectedProductIndex;
+         const classes = isActive
+           ? "px-4 py-1.5 bg-white text-gray-800 rounded-full text-sm font-bold shadow-md transition-all flex items-center gap-1.5"
+           : "px-4 py-1.5 bg-white/10 text-white/90 hover:bg-white/20 border border-white/20 rounded-full text-sm font-medium transition-all flex items-center gap-1.5";
+
+         const icon = isActive ? '<i class="ph-fill ph-check-circle text-blue-500 app-theme-text"></i>' : '<i class="ph ph-package"></i>';
+
+         html += `<button onclick="selectProduct(${idx})" class="${classes}">${icon} ${p.productName}</button>`;
+      });
+      container.innerHTML = html;
+    }
+
+    function selectProduct(index) {
+        selectedProductIndex = index;
+        renderProductSwitcher();
+        renderUserDashboard();
+        if(!document.getElementById('uview-history').classList.contains('hidden')) {
+            renderUserPersonalHistory();
+        }
+    }
+
+    function renderUserDashboard() {
+        if(!currentUserData || !currentUserData.products || currentUserData.products.length === 0) return;
+
+        document.getElementById('display-name').innerText = currentUserData.name;
+
+        const prod = currentUserData.products[selectedProductIndex];
+
+        document.getElementById('hidden-name').value = currentUserData.name;
+        document.getElementById('hidden-product-id').value = prod.rowId;
+        document.getElementById('hidden-product-name').value = prod.productName;
+        document.getElementById('form-product-name-lbl').innerText = prod.productName;
+
+        // Show/Hide Product Image
+        const imgContainer = document.getElementById('user-product-image-container');
+        const imgEl = document.getElementById('user-product-image');
+        if (prod.productImage && prod.productImage.startsWith('http')) {
+            imgEl.src = prod.productImage;
+            document.getElementById('user-product-image-name').innerText = prod.productName;
+            imgContainer.classList.remove('hidden');
+        } else {
+            imgContainer.classList.add('hidden');
+        }
+
+        const dueDateNum = prod.dueDate || config.globalDate;
+        document.getElementById('user-due-date').innerText = "วันที่ " + dueDateNum;
+
+        const daysLeft = calculateDaysLeft(dueDateNum);
+        const dlEl = document.getElementById('user-days-left');
+        dlEl.innerText = (daysLeft === 0) ? "วันนี้!" : daysLeft + " วัน";
+        if(daysLeft <= 2) dlEl.classList.replace('text-blue-600', 'text-red-500');
+        else dlEl.classList.replace('text-red-500', 'text-blue-600');
+
+        const totalP = Number(prod.totalPeriods || 0);
+        const paidP = Number(prod.paidPeriods || 0);
+        document.getElementById('user-period-total').innerText = totalP;
+        document.getElementById('user-period-paid').innerText = paidP;
+
+        // Progress bar
+        const pct = totalP > 0 ? Math.min(100, Math.round((paidP / totalP) * 100)) : 0;
+        document.getElementById('user-progress-pct').innerText = pct + '%';
+        document.getElementById('user-progress-bar').style.width = pct + '%';
+
+        const totalAmount = Number(prod.totalAmount || 0);
+        const installment = Number(prod.installment || 0);
+        const otherExp = Number(prod.otherExp || 0);
+        const balance = totalAmount - (installment * paidP);
+
+        document.getElementById('user-total').innerText = totalAmount.toLocaleString() + " ฿";
+        document.getElementById('user-balance').innerText = (balance < 0 ? 0 : balance).toLocaleString() + " ฿";
+
+        const currentDue = installment + otherExp;
+        document.getElementById('user-installment').innerHTML = currentDue.toLocaleString() + ' <span class="text-lg text-gray-400 font-medium">฿</span>';
+        document.getElementById('form-amount').value = currentDue;
+
+        const qrSection = document.getElementById('user-qr-section');
+        const qrImg = document.getElementById('display-qr-code');
+        const qrPromptpay = document.getElementById('qr-promptpay-text');
+
+        if (config.promptpay && currentDue > 0) {
+            qrImg.src = "https://promptpay.io/" + config.promptpay + "/" + currentDue + ".png";
+            qrPromptpay.innerText = config.promptpay;
+            qrSection.classList.remove('hidden');
+        } else {
+            qrSection.classList.add('hidden');
+        }
+    }
+
+    function switchUserTab(tab) {
+      ['home', 'history', 'settings'].forEach(t => {
+          document.getElementById('uview-' + t).classList.add('hidden');
+          const btn = document.getElementById('utab-' + t);
+          btn.querySelector('div').classList.remove('active');
+          btn.classList.remove('active');
+      });
+
+      const view = document.getElementById('uview-' + tab);
+      view.classList.remove('hidden');
+      view.classList.add('view-fade');
+      const activeBtn = document.getElementById('utab-' + tab);
+      activeBtn.classList.add('active');
+      activeBtn.querySelector('div').classList.add('active');
+
+      if(tab === 'history') {
+          syncHistoryControlsUI();
+          renderUserPersonalHistory();
+      }
+    }
+
+    function refreshUserHistory() {
+      Swal.fire({title: 'กำลังอัปเดต...', showConfirmButton: false, timer: 1000});
+      loadDataSilently();
+    }
+
+    /* ---- History: scope & filter controls ---- */
+
+    function syncHistoryControlsUI() {
+      document.getElementById('hscope-current').className = 'flex-1 py-2 rounded-lg text-xs font-bold transition-all ' +
+        (historyScope === 'current' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500');
+      document.getElementById('hscope-all').className = 'flex-1 py-2 rounded-lg text-xs font-bold transition-all ' +
+        (historyScope === 'all' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500');
+
+      ['all', 'pending', 'confirmed', 'unpaid'].forEach(k => {
+        const el = document.getElementById('hflt-' + k);
+        el.className = k === historyFilter
+          ? 'shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-all app-theme-bg text-white shadow-sm'
+          : 'shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-all bg-gray-100 text-gray-500';
+      });
+      applyTheme();
+    }
+
+    function setHistoryScope(scope) {
+      historyScope = scope;
+      // "unpaid" filter only makes sense when scoped to a single product's installment plan
+      if (scope === 'all' && historyFilter === 'unpaid') historyFilter = 'all';
+      syncHistoryControlsUI();
+      renderUserPersonalHistory();
+    }
+
+    function setHistoryFilter(f) {
+      historyFilter = f;
+      syncHistoryControlsUI();
+      renderUserPersonalHistory();
+    }
+
+    function renderUserPersonalHistory() {
+      const container = document.getElementById('user-personal-history');
+      if(!currentUserData || currentUserData.products.length === 0) return;
+
+      const prod = currentUserData.products[selectedProductIndex];
+      document.getElementById('history-product-name-lbl').innerText =
+        historyScope === 'all' ? 'สินค้าทั้งหมดของฉัน' : prod.productName;
+
+      // Gather relevant logs based on scope
+      const myProductRowIds = currentUserData.products.map(p => String(p.rowId));
+      let myLogs;
+      if (historyScope === 'all') {
+        myLogs = config.logs.filter(log => log.name === currentUserData.name && myProductRowIds.includes(log.productRowId));
+      } else {
+        myLogs = config.logs.filter(log => log.name === currentUserData.name && log.productRowId === String(prod.rowId));
+      }
+
+      // Summary stats (based on the scoped set, independent of the active chip filter)
+      let paidCount = 0, paidAmount = 0, pendingAmount = 0;
+      myLogs.forEach(log => {
+        const amt = toNumber(log.amount);
+        if (log.status.includes('รอตรวจสอบ')) { pendingAmount += amt; }
+        else { paidCount++; paidAmount += amt; }
+      });
+      document.getElementById('hstat-paid-count').innerText = paidCount;
+      document.getElementById('hstat-paid-amount').innerText = paidAmount.toLocaleString();
+      document.getElementById('hstat-pending-amount').innerText = pendingAmount.toLocaleString();
+
+      // Build rows: for a single product, include synthetic "not yet paid" slots up to totalPeriods
+      let rows = [];
+      if (historyScope === 'current') {
+        const totalPeriods = parseInt(prod.totalPeriods) || 0;
+        const maxRows = Math.max(totalPeriods, myLogs.length);
+        for (let i = 1; i <= maxRows; i++) {
+          rows.push({ periodLabel: 'งวด ' + i, log: myLogs[i - 1] || null, productName: prod.productName });
+        }
+      } else {
+        rows = myLogs.map(log => ({ periodLabel: null, log: log, productName: log.productName }));
+      }
+
+      // Apply chip filter
+      if (historyFilter !== 'all') {
+        rows = rows.filter(r => {
+          if (historyFilter === 'unpaid') return !r.log;
+          if (!r.log) return false;
+          if (historyFilter === 'pending') return r.log.status.includes('รอตรวจสอบ');
+          if (historyFilter === 'confirmed') return !r.log.status.includes('รอตรวจสอบ');
+          return true;
+        });
+      }
+
+      if (rows.length === 0) {
+        container.innerHTML = '<div class="text-center text-gray-400 py-10 flex flex-col items-center"><i class="ph ph-empty text-4xl mb-2"></i><p class="text-sm">ไม่พบรายการในหมวดนี้</p></div>';
+        return;
+      }
+
+      let html = '<div class="space-y-3">';
+      rows.forEach(r => {
+        const log = r.log;
+        if (log) {
+          const dStr = log.date.replace(/'/g, '');
+          const amtStr = toNumber(log.amount).toLocaleString();
+          const slipUrl = log.slip.replace(/'/g, '');
+          const isPending = log.status.includes('รอตรวจสอบ');
+          const tag = r.periodLabel || r.productName;
+          const tagIcon = r.periodLabel ? '' : '<i class="ph-fill ph-package"></i> ';
+
+          html += `
+          <div class="bg-white border ${isPending ? 'border-yellow-100 bg-yellow-50/40' : 'border-gray-100'} rounded-xl p-3 flex items-center gap-3 shadow-sm relative overflow-hidden">
+            <div class="absolute left-0 top-0 w-1 h-full ${isPending ? 'bg-yellow-400' : 'bg-green-500'}"></div>
+            <img src="${slipUrl}" onclick="openSlipModal('${slipUrl}')" class="slip-thumb ml-1 border border-gray-200" onerror="this.style.visibility='hidden'">
+            <div class="flex-1 min-w-0 ml-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="bg-gray-100 text-gray-600 font-bold text-[10px] px-2 py-0.5 rounded whitespace-nowrap">${tagIcon}${tag}</span>
+                <span class="text-[10px] text-gray-400 whitespace-nowrap"><i class="ph ph-calendar-blank"></i> ${dStr.split(' ')[0]}</span>
+              </div>
+              <p class="font-bold text-gray-800 mt-1 truncate">${amtStr} ฿</p>
+            </div>
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+              <span class="text-[10px] font-bold ${isPending ? 'text-yellow-600 bg-yellow-100' : 'text-green-600 bg-green-50 border border-green-100'} px-2 py-0.5 rounded-full flex items-center gap-1 whitespace-nowrap">
+                <i class="ph-fill ${isPending ? 'ph-clock' : 'ph-check-circle'}"></i> ${isPending ? 'รอยืนยัน' : 'ยืนยันแล้ว'}
+              </span>
+              <button onclick="openSlipModal('${slipUrl}')" class="text-[10px] text-blue-500 hover:text-blue-700 font-medium">ดูสลิป</button>
+            </div>
+          </div>`;
+        } else {
+          html += `
+          <div class="bg-gray-50 border border-gray-100 rounded-xl p-3 flex justify-between items-center opacity-70">
+            <div class="ml-1">
+              <span class="bg-white text-gray-500 font-bold text-[10px] px-2 py-0.5 rounded border border-gray-200">${r.periodLabel}</span>
+              <p class="font-medium text-gray-400 mt-1 text-sm">ยังไม่มีการแจ้งชำระ</p>
+            </div>
+            <span class="text-[10px] font-medium text-gray-400 bg-gray-200 px-2 py-1 rounded whitespace-nowrap">ยังไม่ชำระ</span>
+          </div>`;
+        }
+      });
+      html += '</div>';
+      container.innerHTML = html;
+    }
+
+    function saveMyProfile() {
+      const newName = document.getElementById('my-name').value.trim();
+      const newPass = document.getElementById('my-pass').value.trim();
+      if(!newName || !newPass) return Swal.fire({icon:'warning', title:'เตือน', text:'กรุณากรอกข้อมูลให้ครบถ้วน'});
+
+      const newUserData = { ...currentUserData, name: newName, password: newPass };
+
+      Swal.fire({title: 'กำลังบันทึก...', showConfirmButton: false});
+      google.script.run.withSuccessHandler(res => {
+        if(res === 'Success') {
+           currentUserData.name = newName;
+           currentUserData.password = newPass;
+           Swal.fire({icon: 'success', title: 'อัปเดตข้อมูลสำเร็จ!', timer: 1500, showConfirmButton: false});
+           document.getElementById('display-name').innerText = newName;
+           // loadDataSilently is not strictly needed for UI if we update local object, but good for sync
+        } else { Swal.fire({icon: 'error', text: res}); }
+      }).saveUserPersonal(newUserData);
+    }
+
+    function submitData() {
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="ph ph-spinner animate-spin text-lg"></i> กำลังส่งสลิป...';
+
+      google.script.run.withSuccessHandler(res => {
+        if(res === "Success") {
+          Swal.fire({ icon: 'success', title: 'สำเร็จ!', text: 'ส่งสลิปยืนยันเรียบร้อย รอแอดมินตรวจสอบ', confirmButtonColor: config.appColor || '#10b981' });
+          document.getElementById('paymentForm').reset();
+          // Restore form amount
+          const prod = currentUserData.products[selectedProductIndex];
+          document.getElementById('form-amount').value = Number(prod.installment) + Number(prod.otherExp);
+
+          loadDataSilently();
+        } else {
+          Swal.fire({ icon: 'error', title: 'ผิดพลาด', text: res, confirmButtonColor: '#ef4444' });
+        }
+        btn.disabled = false;
+        btn.innerHTML = '<i class="ph ph-paper-plane-right text-lg"></i> ส่งสลิปยืนยัน';
+      }).uploadPayment(document.getElementById('paymentForm'));
+    }
+
+    /* ==== ADMIN DASHBOARD ==== */
+
+    function switchAdminTab(tab) {
+      ['settings', 'users', 'history'].forEach(t => {
+        document.getElementById('view-' + t).classList.add('hidden');
+        document.getElementById('tab-' + t).className = "flex-1 py-2.5 text-gray-500 rounded-lg font-medium text-sm transition hover:bg-gray-200/50";
+      });
+      document.getElementById('view-' + tab).classList.remove('hidden');
+      document.getElementById('tab-' + tab).className = "flex-1 py-2.5 bg-white text-gray-800 rounded-lg font-bold shadow-sm text-sm transition";
+    }
+
+    function setupAdminData() {
+      document.getElementById('set-folder').value = config.folderId;
+      document.getElementById('set-color').value = config.appColor;
+      document.getElementById('set-date').value = config.globalDate;
+      document.getElementById('set-promptpay').value = config.promptpay || '';
+      document.getElementById('set-admin-user').value = config.adminUser;
+      renderAdminUserList();
+      renderAdminLogs();
+    }
+
+    function saveAdminSettings() {
+      const btn = document.getElementById('btnSaveSettings');
+      btn.innerText = "กำลังบันทึก..."; btn.disabled = true;
+
+      const newSettings = {
+        folderId: document.getElementById('set-folder').value,
+        appColor: document.getElementById('set-color').value,
+        globalDate: document.getElementById('set-date').value,
+        promptpay: document.getElementById('set-promptpay').value,
+        adminUser: document.getElementById('set-admin-user').value,
+        adminPass: config.adminPass
+      };
+
+      google.script.run.withSuccessHandler(res => {
+        if(res === 'Success') {
+          Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1500, showConfirmButton: false });
+          loadDataSilently();
+        } else { Swal.fire({ icon: 'error', text: res }); }
+        btn.innerText = "บันทึกการตั้งค่า"; btn.disabled = false;
+      }).saveGlobalSettings(newSettings);
+    }
+
+    /* Admin Users Management */
+    function renderAdminUserList() {
+      const container = document.getElementById('user-list-container');
+      container.innerHTML = "";
+
+      if(Object.keys(config.users).length === 0) {
+          container.innerHTML = '<div class="text-center p-8 bg-white rounded-xl shadow-sm text-gray-400">ยังไม่มีข้อมูลลูกค้า</div>';
+          return;
+      }
+
+      Object.keys(config.users).forEach(username => {
+        const u = config.users[username];
+
+        let productsHtml = '';
+        u.products.forEach((p, idx) => {
+            const balance = p.totalAmount - (p.installment * p.paidPeriods);
+            const pct = p.totalPeriods > 0 ? Math.min(100, Math.round((p.paidPeriods / p.totalPeriods) * 100)) : 0;
+            const imgHtml = (p.productImage && p.productImage.startsWith('http'))
+                ? `<img src="${p.productImage}" class="w-10 h-10 rounded-lg object-cover border border-gray-200 shrink-0">`
+                : `<div class="w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 border border-gray-200 shrink-0"><i class="ph ph-image"></i></div>`;
+
+            productsHtml += `
+            <div class="mt-2 pl-3 border-l-2 border-blue-100 py-1 relative">
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center gap-3">
+                        ${imgHtml}
+                        <div>
+                            <p class="text-sm font-bold text-gray-700 flex items-center gap-1.5">${p.productName}</p>
+                            <p class="text-[11px] text-gray-500 mt-0.5">ผ่อน ${p.paidPeriods}/${p.totalPeriods} งวด | คงเหลือ ${balance < 0 ? 0 : balance.toLocaleString()}฿</p>
+                            <div class="w-32 h-1.5 bg-gray-100 rounded-full overflow-hidden mt-1.5">
+                              <div class="h-full app-theme-bg" style="width:${pct}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 shrink-0">
+                        <button onclick='editAdminUserProduct(${JSON.stringify(u)}, ${idx})' class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-1.5 rounded-lg font-medium transition">แก้ไข</button>
+                        <button onclick="deleteProduct(${p.rowId}, '${p.productName}')" class="text-xs bg-red-50 hover:bg-red-100 text-red-500 px-2 py-1.5 rounded-lg transition"><i class="ph ph-trash"></i></button>
+                    </div>
+                </div>
+            </div>`;
+        });
+
+        container.innerHTML += `
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="flex justify-between items-center mb-2 pb-2 border-b border-gray-50">
+              <div class="flex items-center gap-3">
+                 <div class="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 font-bold app-theme-text border border-blue-100 shrink-0">
+                   ${u.name.charAt(0)}
+                 </div>
+                 <div>
+                   <p class="font-bold text-gray-800 text-base leading-tight">${u.name}</p>
+                   <p class="text-xs text-gray-400 mt-0.5"><i class="ph-fill ph-user"></i> ${username} | <i class="ph-fill ph-lock-key"></i> ${u.password}</p>
+                 </div>
+              </div>
+              <button onclick='showAddProductForm(${JSON.stringify(u)})' class="text-blue-600 bg-blue-50 hover:bg-blue-100 w-8 h-8 rounded-full flex items-center justify-center transition shrink-0" title="เพิ่มสินค้า">
+                <i class="ph ph-plus font-bold"></i>
+              </button>
+            </div>
+            ${productsHtml}
+        </div>`;
+      });
+    }
+
+    function showAdminUserForm() {
+      document.getElementById('adminUserForm').reset();
+      document.getElementById('u-rowId').value = '';
+      document.getElementById('u-oldImage').value = '';
+      document.getElementById('u-viewOldImage').classList.add('hidden');
+      document.getElementById('user-form-title').innerText = 'เพิ่มลูกค้า/สินค้าใหม่';
+
+      // Make user/pass editable for new user
+      document.getElementById('u-user').readOnly = false;
+      document.getElementById('u-user').classList.remove('bg-gray-100');
+
+      openAdminUserModal();
+    }
+
+    function showAddProductForm(userObj) {
+      document.getElementById('adminUserForm').reset();
+      document.getElementById('u-rowId').value = '';
+      document.getElementById('u-oldImage').value = '';
+      document.getElementById('u-viewOldImage').classList.add('hidden');
+
+      document.getElementById('u-name').value = userObj.name;
+      document.getElementById('u-user').value = userObj.username;
+      document.getElementById('u-pass').value = userObj.password;
+
+      // Prevent changing username for existing user when just adding product
+      document.getElementById('u-user').readOnly = true;
+      document.getElementById('u-user').classList.add('bg-gray-100');
+
+      document.getElementById('user-form-title').innerText = 'เพิ่มสินค้าให้: ' + userObj.name;
+      openAdminUserModal();
+    }
+
+    function editAdminUserProduct(userObj, prodIdx) {
+      const p = userObj.products[prodIdx];
+
+      document.getElementById('u-rowId').value = p.rowId;
+      document.getElementById('u-oldImage').value = p.productImage || '';
+
+      if (p.productImage && p.productImage.startsWith('http')) {
+          document.getElementById('u-viewOldImage').href = p.productImage;
+          document.getElementById('u-viewOldImage').classList.remove('hidden');
+      } else {
+          document.getElementById('u-viewOldImage').classList.add('hidden');
+      }
+
+      document.getElementById('u-name').value = userObj.name;
+      document.getElementById('u-user').value = userObj.username;
+      document.getElementById('u-pass').value = userObj.password;
+
+      document.getElementById('u-productName').value = p.productName;
+      document.getElementById('u-date').value = p.dueDate;
+      document.getElementById('u-totalPeriods').value = p.totalPeriods;
+      document.getElementById('u-paidPeriods').value = p.paidPeriods;
+      document.getElementById('u-total').value = p.totalAmount;
+      document.getElementById('u-installment').value = p.installment;
+      document.getElementById('u-other').value = p.otherExp;
+
+      document.getElementById('u-user').readOnly = true;
+      document.getElementById('u-user').classList.add('bg-gray-100');
+
+      document.getElementById('user-form-title').innerText = "แก้ไข: " + p.productName;
+      openAdminUserModal();
+    }
+
+    function openAdminUserModal() {
+        const m = document.getElementById('adminUserModal');
+        const mc = document.getElementById('adminUserModalContent');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+        // trigger reflow
+        void m.offsetWidth;
+        m.classList.remove('opacity-0');
+        mc.classList.remove('scale-95');
+    }
+
+    function closeAdminUserForm() {
+        const m = document.getElementById('adminUserModal');
+        const mc = document.getElementById('adminUserModalContent');
+        m.classList.add('opacity-0');
+        mc.classList.add('scale-95');
+        setTimeout(() => {
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }, 200);
+    }
+
+    function submitAdminUser() {
+      const btn = document.getElementById('btnSaveUser');
+      btn.innerHTML = '<i class="ph ph-spinner animate-spin"></i> บันทึก...';
+      btn.disabled = true;
+
+      const formElement = document.getElementById('adminUserForm');
+      google.script.run.withSuccessHandler(res => {
+        if (res === 'Success') {
+          Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1500, showConfirmButton: false });
+          closeAdminUserForm();
+          loadDataSilently();
+        } else { Swal.fire({ icon: 'error', text: res }); }
+        btn.innerText = "บันทึก"; btn.disabled = false;
+      }).saveAdminUserForm(formElement);
+    }
+
+    function deleteProduct(rowId, pName) {
+        Swal.fire({
+            title: 'ลบสินค้านี้?',
+            text: `ยืนยันการลบ ${pName} ? (ข้อมูลในแถว Sheet จะถูกลบถาวร)`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            cancelButtonText: 'ยกเลิก',
+            confirmButtonText: 'ลบทิ้ง'
+        }).then(res => {
+            if(res.isConfirmed) {
+                Swal.fire({title: 'กำลังลบ...', showConfirmButton: false});
+                google.script.run.withSuccessHandler(r => {
+                    if(r==='Success') {
+                        Swal.fire({icon:'success', title:'ลบสำเร็จ', timer:1000, showConfirmButton:false});
+                        loadDataSilently();
+                    } else {
+                        Swal.fire({icon:'error', text: r});
+                    }
+                }).deleteProduct(rowId);
+            }
+        });
+    }
+
+    /* Admin Logs */
+    function filterAdminLogs(type) {
+        adminLogFilter = type;
+        document.getElementById('flt-pending').className = type === 'pending'
+            ? "px-4 py-1.5 rounded-full text-sm font-bold bg-blue-600 text-white shadow-sm transition app-theme-bg"
+            : "px-4 py-1.5 rounded-full text-sm font-bold bg-white text-gray-500 border border-gray-200 shadow-sm transition";
+        document.getElementById('flt-all').className = type === 'all'
+            ? "px-4 py-1.5 rounded-full text-sm font-bold bg-blue-600 text-white shadow-sm transition app-theme-bg"
+            : "px-4 py-1.5 rounded-full text-sm font-bold bg-white text-gray-500 border border-gray-200 shadow-sm transition";
+        renderAdminLogs();
+    }
+
+    function renderAdminLogs() {
+      const container = document.getElementById('admin-logs-container');
+      container.innerHTML = "";
+
+      let logsToShow = config.logs;
+      if(adminLogFilter === 'pending') {
+          logsToShow = config.logs.filter(l => l.status.includes('รอตรวจสอบ'));
+      }
+
+      if(logsToShow.length === 0) {
+          container.innerHTML = `<div class="text-center p-8 bg-white rounded-xl shadow-sm text-gray-400">
+            <i class="ph ph-check-circle text-4xl mb-2 text-gray-300"></i><br>
+            ไม่มีรายการ${adminLogFilter === 'pending' ? 'รอยืนยัน' : ''}
+          </div>`;
+          return;
+      }
+
+      logsToShow.forEach(log => {
+          const isPending = log.status.includes('รอตรวจสอบ');
+
+          let actionBtn = isPending
+            ? `<button onclick="confirmLog(${log.logRowId}, '${log.productRowId}')" class="w-full bg-blue-600 text-white py-2 rounded-lg font-bold text-sm shadow-sm app-theme-bg hover:opacity-90 transition">✔ ยืนยันยอด</button>`
+            : `<div class="w-full bg-green-50 text-green-600 py-2 rounded-lg font-bold text-sm text-center border border-green-100"><i class="ph-fill ph-check-circle"></i> อนุมัติแล้ว</div>`;
+
+          container.innerHTML += `
+          <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+              <div class="flex justify-between items-start mb-3 border-b border-gray-50 pb-3">
+                  <div>
+                      <p class="font-bold text-gray-800 text-base">${log.name}</p>
+                      <p class="text-xs text-blue-600 font-bold bg-blue-50 inline-block px-2 py-0.5 rounded mt-1"><i class="ph-fill ph-package"></i> ${log.productName}</p>
+                      <p class="text-[10px] text-gray-400 mt-1.5"><i class="ph ph-calendar-blank"></i> ${log.date.replace(/'/g,'')}</p>
+                  </div>
+                  <div class="text-right">
+                      <p class="text-xl font-black text-gray-800">${log.amount.replace(/'/g,'')} ฿</p>
+                      ${isPending ? '<span class="text-[10px] font-bold text-yellow-600 bg-yellow-100 px-2 py-0.5 rounded-full inline-block mt-1">รอยืนยัน</span>' : ''}
+                  </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                  <button onclick="openSlipModal('${log.slip.replace(/'/g,'')}')" class="w-full bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 py-2 rounded-lg font-bold text-sm transition">ดูสลิป</button>
+                  ${actionBtn}
+              </div>
+          </div>`;
+      });
+    }
+
+    function confirmLog(logRowId, productRowId) {
+      Swal.fire({
+        title: 'ยืนยันยอดนี้?',
+        text: 'ระบบจะเปลี่ยนสถานะและบวกจำนวนงวดที่จ่ายแล้วให้สินค้านี้',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: config.appColor || '#10b981',
+        cancelButtonColor: '#9ca3af',
+        confirmButtonText: 'ยืนยัน',
+        cancelButtonText: 'ยกเลิก'
+      }).then((result) => {
+        if (result.isConfirmed) {
+          Swal.fire({ title: 'กำลังดำเนินการ...', showConfirmButton: false });
+          google.script.run.withSuccessHandler(res => {
+            if(res === 'Success') {
+              Swal.fire({ icon: 'success', title: 'ยืนยันสำเร็จ', timer: 1500, showConfirmButton: false });
+              loadDataSilently();
+            } else { Swal.fire({ icon: 'error', text: res }); }
+          }).confirmPaymentLog(logRowId, productRowId);
+        }
+      });
+    }
+  </script>
+</body>
+</html>
